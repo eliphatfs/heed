@@ -217,8 +217,71 @@ impl LexicographicComparator for DefaultComparator {
 /// set via [`ffi::mdb_set_compare`], instead the flag [`DatabaseFlags::INTEGER_KEY`]
 /// or [`DatabaseFlags::INTEGER_DUP`] is set on the table.
 ///
-/// This can only be used on certain types: either `u32` or `usize`.
-/// The keys must all be of the same size.
+/// It makes LMDB compare the keys as integers of native byte order instead of
+/// comparing their bytes. The keys must therefore be stored in `NativeEndian`,
+/// the byte order of the platform: on the common little-endian platforms, the
+/// bytes of `BigEndian` keys are read as byte swapped numbers and those keys are
+/// not sorted by numeric value. `BigEndian` keys are already sorted by numeric
+/// value with the default comparator and must not use this one.
+///
+/// Only `u32` keys and `u64` keys on 64-bit platforms are properly supported, as
+/// LMDB compares integers of `unsigned int` and `mdb_size_t` width. The keys must
+/// all be of the same size.
+///
+/// LMDB compares these integers as unsigned ones: negative keys are sorted after
+/// every non-negative key, so this comparator does not give a numeric order for
+/// the `i32` and `i64` types either.
+///
+/// # Example
+///
+/// With the default comparator, `NativeEndian` keys are sorted by their low
+/// bytes first: `1` comes after `256` and `65536`. This comparator makes LMDB
+/// read them as native integers instead, which does not change the stored
+/// bytes.
+///
+/// ```
+/// # use std::fs;
+/// # use std::path::Path;
+/// # use heed::EnvOpenOptions;
+/// use heed::{CommitOrAbort, IntegerComparator};
+/// use heed::types::*;
+/// use heed::byteorder::NativeEndian;
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # let dir = tempfile::tempdir()?;
+/// # let env = unsafe { EnvOpenOptions::new()
+/// #     .map_size(10 * 1024 * 1024) // 10MB
+/// #     .max_dbs(3000)
+/// #     .open(dir.path())?
+/// # };
+/// type NEU32 = U32<NativeEndian>;
+///
+/// let wtxn = env.write_txn()?;
+/// let db = env
+///     .create_databases_and_commit(wtxn, |dbo, wtxn| {
+///         dbo.database_options()
+///             .types::<NEU32, Unit>()
+///             .key_comparator::<IntegerComparator>()
+///             .name("native-endian-iter")
+///             .create(wtxn)
+///             .map(CommitOrAbort::<_, ()>::Commit)
+///     })?
+///     .unwrap_commit();
+///
+/// let mut wtxn = env.write_txn()?;
+/// # db.clear(&mut wtxn)?;
+/// db.put(&mut wtxn, &256, &())?;
+/// db.put(&mut wtxn, &0, &())?;
+/// db.put(&mut wtxn, &1, &())?;
+/// db.put(&mut wtxn, &65536, &())?;
+///
+/// let rets: Result<_, _> = db.iter(&wtxn)?.collect();
+/// let rets: Vec<(u32, ())> = rets?;
+///
+/// assert_eq!(rets, vec![(0, ()), (1, ()), (256, ()), (65536, ())]);
+/// wtxn.commit()?;
+/// # Ok(()) }
+/// ```
 #[derive(Debug)]
 pub enum IntegerComparator {}
 

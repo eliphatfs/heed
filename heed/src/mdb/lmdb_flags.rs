@@ -52,8 +52,11 @@ bitflags! {
         const REVERSE_KEY = ffi::MDB_REVERSEKEY;
         /// Use sorted duplicates.
         const DUP_SORT = ffi::MDB_DUPSORT;
-        /// Numeric keys in native byte order: either `u32` or `usize`.
-        /// The keys must all be of the same size.
+        /// Numeric keys in native byte order: `unsigned int` (`u32`) or `mdb_size_t`
+        /// (`u64` on 64-bit platforms, `usize` on 32-bit ones).
+        /// The keys must all be of the same size, and must be stored in `NativeEndian`.
+        /// On the common little-endian platforms, `BigEndian` keys are read as byte
+        /// swapped numbers.
         ///
         /// It is recommended to set the comparator to [`IntegerComparator`](crate::IntegerComparator),
         /// rather than setting this flag manually.
@@ -197,20 +200,23 @@ bitflags! {
         /// # Ok(()) }
         /// ```
         const DUP_SORT = ffi::MDB_DUPSORT;
-        /// Numeric keys in native byte order: either `u32` or `usize`.
+        /// Numeric keys in native byte order: `unsigned int` (`u32`) or `mdb_size_t`
+        /// (`u64` on 64-bit platforms, `usize` on 32-bit ones).
         /// The keys must all be of the same size.
         ///
         /// It is recommended to use the [`IntegerComparator`] when
         /// opening the [`Database`] instead. This comparator provides
         /// better support for ranges and does not allow for prefix
-        /// iteration, as it is not applicable in this context.
+        /// iteration, as it is not applicable in this context. The
+        /// [`IntegerComparator`] documentation details the byte order
+        /// these keys must be written with.
         ///
         /// ```
         /// # use std::fs;
         /// # use std::path::Path;
         /// # use heed::{CommitOrAbort, DatabaseFlags, EnvOpenOptions};
         /// use heed::types::*;
-        /// use heed::byteorder::BigEndian;
+        /// use heed::byteorder::NativeEndian;
         ///
         /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
         /// # let dir = tempfile::tempdir()?;
@@ -219,14 +225,14 @@ bitflags! {
         /// #     .max_dbs(3000)
         /// #     .open(dir.path())?
         /// # };
-        /// type BEI32 = I32<BigEndian>;
+        /// type NEU32 = U32<NativeEndian>;
         ///
         /// let wtxn = env.write_txn()?;
         /// let db = env
         ///     .create_databases_and_commit(wtxn, |dbo, wtxn| {
         ///         dbo
         ///             .database_options()
-        ///             .types::<BEI32, BEI32>()
+        ///             .types::<NEU32, NEU32>()
         ///             .flags(DatabaseFlags::INTEGER_KEY)
         ///             .name("integer-key")
         ///             .create(wtxn)

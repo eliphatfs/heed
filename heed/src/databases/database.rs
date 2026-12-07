@@ -216,9 +216,9 @@ impl<T, KC, DC, C, CDUP> Copy for DatabaseOpenOptions<'_, '_, T, KC, DC, C, CDUP
 ///
 /// # Example: Iterate over databases entries
 ///
-/// In this example we store numbers in big endian this way those are ordered.
-/// Thanks to their bytes representation, heed is able to iterate over them
-/// from the lowest to the highest.
+/// Keys are sorted by their bytes representation, heed iterates over them from
+/// the lowest to the highest. When the keys are integers, those must therefore
+/// be stored in big endian to be iterated from the lowest to the highest number.
 ///
 /// ```
 /// # use std::fs;
@@ -235,10 +235,10 @@ impl<T, KC, DC, C, CDUP> Copy for DatabaseOpenOptions<'_, '_, T, KC, DC, C, CDUP
 /// #     .max_dbs(3000)
 /// #     .open(dir.path())?
 /// # };
-/// type BEI64 = I64<BigEndian>;
+/// type BEU64 = U64<BigEndian>;
 ///
 /// let wtxn = env.write_txn()?;
-/// let db: Database<BEI64, Unit> = env.create_databases_and_commit(wtxn, |dbo, wtxn| {
+/// let db: Database<BEU64, Unit> = env.create_databases_and_commit(wtxn, |dbo, wtxn| {
 ///     dbo.create_database(wtxn, Some("big-endian-iter")).map(CommitOrAbort::<_, ()>::Commit)
 /// })?.unwrap_commit();
 ///
@@ -251,7 +251,7 @@ impl<T, KC, DC, C, CDUP> Copy for DatabaseOpenOptions<'_, '_, T, KC, DC, C, CDUP
 ///
 /// // you can iterate over database entries in order
 /// let rets: Result<_, _> = db.iter(&wtxn)?.collect();
-/// let rets: Vec<(i64, _)> = rets?;
+/// let rets: Vec<(u64, _)> = rets?;
 ///
 /// let expected = vec![
 ///     (0, ()),
@@ -264,6 +264,12 @@ impl<T, KC, DC, C, CDUP> Copy for DatabaseOpenOptions<'_, '_, T, KC, DC, C, CDUP
 /// wtxn.commit()?;
 /// # Ok(()) }
 /// ```
+///
+/// This byte order is what orders the keys, not the integer type: the same keys
+/// stored in `NativeEndian` are sorted by their low bytes first, which is only
+/// numeric while every key is below 256. See the `heed::types` integer types
+/// documentation for the details, they apply to every integer type accepted as a
+/// key.
 ///
 /// # Example: Iterate over and delete ranges of entries
 ///
